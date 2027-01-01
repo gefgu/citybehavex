@@ -44,6 +44,23 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev
 
 Open http://localhost:5173.
 
+## Launching runs
+
+The **New run** page builds the map for a bounding box and then runs the simulation,
+using a template from `web/templates/`. It needs the LLM and aligner servers to be
+running already; point to them before starting the backend if they differ from the template:
+
+```bash
+CITYBEHAVEX_LLM_URL=http://127.0.0.1:8081 CITYBEHAVEX_LLM_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ \
+CITYBEHAVEX_ALIGNER_URL=http://127.0.0.1:8090 \
+uv run uvicorn app.main:app --app-dir web/backend --host 127.0.0.1 --port 8000
+```
+
+- One run at a time. The run appears under Experiments as `web_<name>`.
+- Runs over the same area share the downloaded map in `data/web/_maps/`; the first one can be slow.
+- The endpoints only answer requests addressed to localhost. Do not expose them on a network.
+- `data/` must be a writable folder.
+
 ## Backend Checks
 
 ```bash

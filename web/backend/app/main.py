@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api.charts import router as charts_router
 from .api.experiments import router as experiments_router
+from .api import jobs as jobs_api
 from .api.timeline import router as timeline_router
 from .config import REPO_ROOT
 from .executor import init_executor, shutdown_executor
@@ -33,6 +34,7 @@ async def _lifespan(app: FastAPI):
     try:
         yield
     finally:
+        jobs_api.manager.shutdown()
         shutdown_executor()
 
 
@@ -54,6 +56,7 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     _include_router_flat(app, experiments_router, prefix="/api")
+    _include_router_flat(app, jobs_api.router, prefix="/api")
     _include_router_flat(app, charts_router, prefix="/api")
     _include_router_flat(app, timeline_router, prefix="/api")
 

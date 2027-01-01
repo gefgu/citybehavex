@@ -892,3 +892,46 @@ export function fetchNetworkValidation(id: string, run?: string): Promise<Networ
     `/api/experiments/${encodeURIComponent(id)}/network-validation${q}`,
   );
 }
+
+// Simulation jobs. Only available with a live backend on this machine.
+export interface JobTemplate {
+  id: string;
+  defaults: Record<string, string | number>;
+}
+
+export interface PreflightCheck {
+  name: string;
+  ok: boolean;
+  url: string;
+}
+
+export interface RunSpec {
+  name: string;
+  template: string;
+  min_lon: number;
+  min_lat: number;
+  max_lon: number;
+  max_lat: number;
+  city_profile: string;
+  agents: number;
+  days: number;
+  seed: number;
+}
+
+export interface Job {
+  name: string;
+  status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+  step: string | null;
+  experiment_id: string;
+  log?: string;
+}
+
+export const fetchJobTemplates = () => getJson<JobTemplate[]>("/api/jobs/templates");
+export const fetchPreflight = (template: string) =>
+  getJson<PreflightCheck[]>(`/api/jobs/preflight?template=${encodeURIComponent(template)}`);
+export const fetchJobs = () => getJson<Job[]>("/api/jobs");
+export const fetchJob = (name: string) => getJson<Job>(`/api/jobs/${encodeURIComponent(name)}`);
+export const createJob = (spec: RunSpec) =>
+  sendJson<Job>("/api/jobs", { method: "POST", body: JSON.stringify(spec) });
+export const cancelJob = (name: string) =>
+  sendJson<Job>(`/api/jobs/${encodeURIComponent(name)}/cancel`, { method: "POST", body: "{}" });

@@ -8,6 +8,7 @@ import typer
 from fastmob.network import haversine_m_batch
 
 from citybehavex.tessellation.overture import fetch_with_overture_release_fallback
+from citybehavex.tessellation.taxonomy import resolve_categories
 
 _CATEGORY_CSV = Path(__file__).parents[1] / "category" / "unique_categories.csv"
 _POI_RELEVANCE_RADIUS_M = 500.0
@@ -119,19 +120,26 @@ def build_poi_tessellation(
             f"Fetching individual POIs from Overture Maps {release} "
             "and computing 500 m relevance ..."
         )
+        source = (
+            f"read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*', "
+            "filename=true, hive_partitioning=1)"
+        )
+        duckdb.sql("INSTALL spatial;  LOAD spatial;  SET s3_region = 'us-west-2';")
+        duckdb.sql("INSTALL httpfs; LOAD httpfs; SET http_timeout = 120; SET http_retries = 8;")
+        columns = {row[0] for row in duckdb.sql(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+        category_sql = (
+            "categories.primary AS category"
+            if "categories" in columns
+            else 'taxonomy."primary" AS "primary", taxonomy.hierarchy AS hierarchy, '
+            "basic_category AS basic, taxonomy.alternates AS alternates"
+        )
         return duckdb.sql(f"""
-            INSTALL spatial;  LOAD spatial;
-            SET s3_region = 'us-west-2';
-
             SELECT
                 id                        AS poi_id,
                 ST_Y(geometry)            AS lat,
                 ST_X(geometry)            AS lng,
-                categories.primary        AS category
-            FROM read_parquet(
-                's3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*',
-                filename=true, hive_partitioning=1
-            )
+                {category_sql}
+            FROM {source}
             WHERE bbox.xmin BETWEEN {min_lon} AND {max_lon}
               AND bbox.ymin BETWEEN {min_lat} AND {max_lat}
         """).df()
@@ -142,6 +150,11 @@ def build_poi_tessellation(
         df = pd.DataFrame(columns=["tile_id", "lat", "lng", "category", "relevance"])
         df["purpose"] = pd.Series(dtype=object)
         return df
+
+    category_map = load_category_mapping()
+    if "primary" in raw_pois.columns:  # post-"categories" schema
+        raw_pois["category"] = resolve_categories(raw_pois, set(category_map))
+        raw_pois = raw_pois.drop(columns=["primary", "hierarchy", "basic", "alternates"])
 
     con = duckdb.connect()
     try:
@@ -180,7 +193,6 @@ def build_poi_tessellation(
     df = raw_pois.rename(columns={"poi_id": "tile_id"}).copy()
     df["relevance"] = df["tile_id"].map(relevance).fillna(0).astype("int64")
     df = df.sort_values("relevance", ascending=False).reset_index(drop=True)
-    category_map = load_category_mapping()
     df["purpose"] = df["category"].map(category_map).fillna("OTHER")
     return df
 
