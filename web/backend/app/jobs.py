@@ -21,6 +21,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -154,6 +156,15 @@ def _get(url: str) -> Optional[str]:
         return None
 
 
+def _is_complete_parquet(path: Path) -> bool:
+    """False for a file cut off mid-write: Parquet's footer is written last."""
+    try:
+        pq.read_metadata(path)
+    except (OSError, pa.ArrowException):
+        return False
+    return True
+
+
 class JobManager:
     def __init__(
         self,
@@ -245,8 +256,10 @@ class JobManager:
             shared = maps / f"buildings_h3r{resolution}.parquet"
             private = self.runs_dir / name / f"agent_profiles_overture_buildings_h3r{resolution}.parquet"
             source, target = (shared, private) if into_run else (private, shared)
-            if source.is_file() and not target.exists():
-                shutil.copyfile(source, target)
+            if source.is_file() and not target.exists() and (into_run or _is_complete_parquet(source)):
+                partial = target.with_name(target.name + ".partial")
+                shutil.copyfile(source, partial)
+                partial.replace(target)
 
     def create(self, spec: RunSpec) -> dict[str, Any]:
         cfg = build_config(spec, self._template(spec.template))
@@ -312,11 +325,15 @@ class JobManager:
                             tessellation.unlink(missing_ok=True)
                         break
                 else:
-                    self._share_buildings(job["name"], tessellation.parent, into_run=False)
                     status = "done"
         except OSError as exc:
             job["error"] = str(exc)
         finally:
+            # Failed and cancelled runs keep what they already downloaded.
+            try:
+                self._share_buildings(job["name"], tessellation.parent, into_run=False)
+            except OSError as exc:
+                job["error"] = str(exc)
             with self._lock:
                 job["status"] = "cancelled" if self._cancelled else status
                 self._save(job)

@@ -21,6 +21,18 @@ import sys, time
 step = sys.argv[1]
 print("step", step, flush=True)
 behaviour = open(sys.argv[0] + ".mode").read()
+if behaviour.startswith("counts-") and step == "simulate":
+    # Like a run that downloaded r9 counts and was stopped while writing r10.
+    from pathlib import Path
+    import pandas as pd
+    run = Path("data/web") / Path(sys.argv[3]).stem.removeprefix("web_")
+    prefix = "agent_profiles_overture_buildings_h3r"
+    pd.DataFrame({"h3_cell": ["a"], "building_count": [1]}).to_parquet(run / (prefix + "9.parquet"))
+    (run / (prefix + "10.parquet")).write_bytes(b"PAR1 half written")
+    print("counts written", flush=True)
+    if behaviour == "counts-fail":
+        sys.exit(3)
+    time.sleep(60)
 if behaviour == "sleep":
     time.sleep(60)
 if behaviour == "fail-" + step:
@@ -211,6 +223,22 @@ def test_runs_over_the_same_area_share_the_built_map(manager, tmp_path):
     manager.create(_spec(name="elsewhere", max_lon=2.37))
     _wait(manager, "elsewhere")
     assert "step tessellate" in manager.log_tail("elsewhere")
+
+
+@pytest.mark.parametrize("behaviour, status", [("counts-fail", "failed"), ("counts-sleep", "cancelled")])
+def test_unfinished_run_keeps_complete_building_counts(manager, tmp_path, behaviour, status):
+    manager.mode(behaviour)
+    manager.create(_spec())
+    if status == "cancelled":
+        deadline = time.time() + 20
+        while "counts written" not in manager.log_tail("demo"):
+            assert time.time() < deadline
+            time.sleep(0.05)
+        manager.cancel("demo")
+    assert _wait(manager, "demo")["status"] == status
+    cfg = yaml.safe_load((tmp_path / "configs" / "web_demo.yaml").read_text())
+    maps = (tmp_path / cfg["tessellation"]["path"]).parent
+    assert sorted(p.name for p in maps.glob("buildings_*")) == ["buildings_h3r9.parquet"]
 
 
 def test_half_built_map_is_not_reused(manager, tmp_path):
