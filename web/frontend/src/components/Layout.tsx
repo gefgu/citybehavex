@@ -15,6 +15,7 @@ export function Layout() {
               Home
             </NavLink>
             <NavLink to="/experiments">Experiments</NavLink>
+            {import.meta.env.VITE_STATIC_DEMO !== "true" && <NavLink to="/new">New run</NavLink>}
           </nav>
         </div>
       </header>

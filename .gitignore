@@ -107,3 +107,7 @@ notebooks/04_reranker_testing/
 notebooks/05_poi_activity_mask/
 notebooks/06_cross_reranker_evaluation/01_profile_coherence_evaluation.ipynb
 notebooks/08_recast_friendship_validation/
+
+# Runs launched from the web UI
+configs/web_*.yaml
+data/web/

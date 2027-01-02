@@ -61,6 +61,8 @@ def _fetch_overture_building_features(
             INSTALL h3 FROM community; LOAD h3;
             INSTALL httpfs; LOAD httpfs;
             SET s3_region = 'us-west-2';
+            SET http_timeout = 120;
+            SET http_retries = 8;
 
             SELECT
                 h3_latlng_to_cell_string(

@@ -6,6 +6,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import { Layout } from "./components/Layout";
 import { Home } from "./pages/Home";
+import { NewRun } from "./pages/NewRun";
 import { Experiments } from "./pages/Experiments";
 import { Charts } from "./pages/Charts";
 import { Timeline } from "./pages/Timeline";
@@ -16,6 +17,7 @@ const routes = [
     children: [
       { path: "/", element: <Home /> },
       { path: "/experiments", element: <Experiments /> },
+      { path: "/new", element: <NewRun /> },
       { path: "/experiments/:id/charts", element: <Charts /> },
       { path: "/experiments/:id/timeline", element: <Timeline /> },
       { path: "*", element: <Navigate to="/" replace /> },
